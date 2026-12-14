@@ -1107,7 +1107,7 @@ function renderStats(annual=null){
   if(sides.flat().some(id=>!players.has(id))||new Set(sides.flat()).size!==4){ignored++;continue;}
   const bill=settlement(e.results);if(!bill){ignored++;continue;}
   const totals=bill.totals;
-  const year=String(e.date).slice(0,4),record={date:e.date,year,playerMatches:{},sides:sides.map(ids=>({ids,label:ids.map(pname).sort().join(' & ')})),totals:[...totals],parts:bill.parts.map(p=>p.total),categoryDiffs:[],eichelMatches:{},bagels:[],eichelPlayed:false};
+  const year=validJassYear(e.jassYear)?String(e.jassYear):String(e.date).slice(0,4),record={date:e.date,year,playerMatches:{},sides:sides.map(ids=>({ids,label:ids.map(pname).sort().join(' & ')})),totals:[...totals],parts:bill.parts.map(p=>p.total),categoryDiffs:[],eichelMatches:{},bagels:[],eichelPlayed:false};
   e.results.filter(r=>!r.notPlayed).forEach(r=>{
    const delta=(Number(r.teamA)-Number(r.teamB))*Number(r.multiplier);
    record.categoryDiffs.push({type:r.type,diff:Math.abs(delta),winner:delta>0?0:delta<0?1:-1});
@@ -1230,7 +1230,7 @@ function renderStats(annual=null){
   return `<div class="chart-panel" style="grid-column:1/-1"><h3>${heading}</h3><p>${description}</p>${chartLineSVG(FIXED_PLAYERS,labels,values,{title:heading,expanded:true,endLabels:true})}<div class="chart-legend">${totals.map((p,i)=>`<span><i class="legend-dot" style="background:${STAT_COLORS[i%STAT_COLORS.length]}"></i>${esc(p.name)}: ${fmt(p.total)}</span>`).join('')}</div></div>`;
  };
  const lastMatchYear=new Date().getFullYear();
- const matchesChart=cumulativePlayerChart('Kumulierte Mätchelis pro Spieler',`Nur die letzten zwei Kalenderjahre (${lastMatchYear-1} und ${lastMatchYear}); Start bei 0 zu Beginn dieses Zeitraums.`,lastMatchYear-1,'matches');
+ const matchesChart=cumulativePlayerChart('Kumulierte Mätchelis pro Spieler',`Nur die letzten zwei Jassjahre (${lastMatchYear-1} und ${lastMatchYear}); Start bei 0 zu Beginn dieses Zeitraums.`,lastMatchYear-1,'matches');
  const winsChart=cumulativePlayerChart('Kumulierte Siege pro Spieler','Abgeschlossene und gewonnene Partien ab 2023; ältere Siege werden nicht mitgezählt.',2023,'wins');
  target('statsCharts').innerHTML=`<div class="chart-panel" style="grid-column:1/-1"><h3>Erfolgreichste Teamkombinationen</h3><p>Absteigend nach Siegquote sortiert. Teams ohne Partien erscheinen am Schluss.</p>${chartBarsSVG(rankedCombinations)}</div>`+owedChart+matchesChart+winsChart;
  if(annual!==null){
