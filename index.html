@@ -602,6 +602,9 @@ function matchInfo(r,side){
  const counter=other===0?2*factor:0;
  return {normal,counter,total:normal+counter,counterEvents:other===0?1:0};
 }
+// Sportliche Statistik: ein Ereignis statt gewichteter Abrechnungshäkchen.
+function actualMatch(r,side){return matchInfo(r,side).total>0?1:0;}
+function actualMatches(rows){return ["teamA","teamB"].map(side=>rows.reduce((n,r)=>n+actualMatch(r,side),0));}
 function matchChecks(n){return n?"✓".repeat(n):"<span class='blank'>–</span>"}
 function blankResults(){return TYPES.map((type,i)=>({type,multiplier:DEFAULT_MULT[i],teamA:null,teamB:null,teamAPlayers:[],teamBPlayers:[]}))}
 function init(){
@@ -747,7 +750,7 @@ function finishRecordAlerts(e,totals,diff){
  const old=db.evenings.filter(x=>x.id!==e.id&&x.finished&&x.teams&&x.results&&x.results.length===16);
  const historical=old.map(x=>{
   const b=settlement(x.results);if(!b)return null;
-  return {totals:b.totals,diff:Math.abs(b.totals[0]-b.totals[1]),matches:b.matches,paid:b.parts.map(p=>p.total)};
+  return {totals:b.totals,diff:Math.abs(b.totals[0]-b.totals[1]),matches:actualMatches(x.results),paid:b.parts.map(p=>p.total)};
  }).filter(Boolean);
  const alerts=[];
  const max=(fn)=>historical.length?Math.max(...historical.map(fn)):null;
@@ -757,7 +760,7 @@ function finishRecordAlerts(e,totals,diff){
  if(oldDiff!==null&&diff>oldDiff)alerts.push('🏆 Wall of Fame: neue grösste Punktedifferenz!');
  const bill=settlement(e.results);
  const oldMatches=max(x=>Math.max(...x.matches));
- if(oldMatches!==null&&Math.max(...bill.matches)>oldMatches)alerts.push('🏆 Wall of Fame: neuer Mätcheli-Rekord pro Partie!');
+ if(oldMatches!==null&&Math.max(...actualMatches(e.results))>oldMatches)alerts.push('🏆 Wall of Fame: neuer Mätcheli-Rekord pro Partie!');
  const oldPaid=max(x=>Math.max(...x.paid));
  if(oldPaid!==null&&Math.max(...bill.parts.map(p=>p.total))>oldPaid)alerts.push('🏆 Wall of Fame: neuer Rekord beim höchsten Zahlbetrag!');
  return alerts;
@@ -1048,11 +1051,11 @@ async function exportAnnualPpt(){
  if(narrow)text(s,'Beispiel Text',9.15,1.65,3.65,.4,{fontSize:16});
  });}
 
- const stats=(rs,pair)=>{let a={games:0,wins:0,points:0,matches:0,counters:0,eichel:0,bagels:0,debt:0,streak:0,longest:0};for(const r of rs){let i=r.teams.findIndex(t=>pair.every(n=>t.includes(n)));if(i<0)continue;let side=i?'teamB':'teamA',won=r.b.totals[i]>r.b.totals[1-i];a.games++;a.wins+=+won;a.points+=r.b.totals[i];a.matches+=r.b.matches[i];a.counters+=r.e.results.reduce((s,q)=>s+matchInfo(q,side).counterEvents,0);a.eichel+=r.e.results.filter(q=>q.type==='Eichel').reduce((s,q)=>s+matchInfo(q,side).total,0);a.bagels+=+(r.b.parts[i].total===0);a.debt+=pair.length*playerDebt(r.b.parts[i].total);a.streak=won?a.streak+1:0;a.longest=Math.max(a.longest,a.streak);}return a;};
+ const stats=(rs,pair)=>{let a={games:0,wins:0,points:0,matches:0,counters:0,eichel:0,bagels:0,debt:0,streak:0,longest:0};for(const r of rs){let i=r.teams.findIndex(t=>pair.every(n=>t.includes(n)));if(i<0)continue;let side=i?'teamB':'teamA',won=r.b.totals[i]>r.b.totals[1-i];a.games++;a.wins+=+won;a.points+=r.b.totals[i];a.matches+=actualMatches(r.e.results)[i];a.counters+=r.e.results.reduce((s,q)=>s+matchInfo(q,side).counterEvents,0);a.eichel+=r.e.results.filter(q=>q.type==='Eichel').reduce((s,q)=>s+actualMatch(q,side),0);a.bagels+=+(r.b.parts[i].total===0);a.debt+=pair.length*playerDebt(r.b.parts[i].total);a.streak=won?a.streak+1:0;a.longest=Math.max(a.longest,a.streak);}return a;};
  const ps=names.map(n=>stats(rows,[n])),pairs=names.flatMap((n,i)=>names.slice(i+1).map(m=>[n,m])),ts=pairs.map(p=>stats(rows,p));
  const debt=rs=>names.reduce((s,n)=>s+stats(rs,[n]).debt,0);
  const cats=[...new Set(rows.flatMap(r=>r.e.results.map(q=>q.type)))];
- function cat(rs,c,n,metric){let a=[];for(const r of rs)for(const q of r.e.results.filter(q=>q.type===c&&!q.notPlayed)){for(let i=0;i<2;i++){const side=i?'teamB':'teamA';const ids=q[side+'Players'];const team=ids?.length===2?ids.map(pname):r.teams[i];if(n&&!team.includes(n))continue;a.push(metric==='match'?matchInfo(q,side).total:Number(q[side]));}}return a;}
+ function cat(rs,c,n,metric){let a=[];for(const r of rs)for(const q of r.e.results.filter(q=>q.type===c&&!q.notPlayed)){for(let i=0;i<2;i++){const side=i?'teamB':'teamA';const ids=q[side+'Players'];const team=ids?.length===2?ids.map(pname):r.teams[i];if(n&&!team.includes(n))continue;a.push(metric==='match'?actualMatch(q,side):metric==='weightedMatch'?matchInfo(q,side).total:Number(q[side]));}}return a;}
  let s=slide('','');s.addImage({data:EXPORT_LOGO,x:.8,y:1.65,w:4.6,h:4.6});text(s,'PERFORMANCE\nREVIEW',6,2,6.5,1.8,{fontFace:'Georgia',fontSize:46,bold:true});text(s,year,6,4.2,6,1,{fontSize:52,color:gold,bold:true});
  let photos=[];try{photos=(await window.jassGetPhotos()).filter(p=>rows.some(r=>String(r.e.id)===String(p.eveningId||p.id)));}catch(e){console.warn(e);}s=slide(`Schönsti Impressione vom ${year}`,' ');let count=0;for(const p of photos.slice(0,8)){try{const bitmap=await createImageBitmap(p.blob);const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;c.getContext('2d').drawImage(bitmap,0,0);const d=c.toDataURL('image/jpeg',.85);let x=.7+(count%4)*3.05,y=1.65+Math.floor(count/4)*2.6;const scale=Math.min(2.9/c.width,2.45/c.height);s.addImage({data:d,x:x+(2.9-c.width*scale)/2,y:y+(2.45-c.height*scale)/2,w:c.width*scale,h:c.height*scale});bitmap.close();count++;}catch(e){console.warn(e);}}if(!count)text(s,'Keine verfügbaren Siegerfotos',.8,2,11,1);
  s=slide(`Saison ${year} in Zahlen`,'Die wichtigsten Zahlen und Geschichten');[[rows.length,'Partien',`${year-1}: ${prev.length}`],['CHF '+num(debt(rows)),'Geschuldet',`${year-1}: CHF ${num(debt(prev))}`],[ps.reduce((a,p)=>a+p.matches,0)/2,'Mätchelis','Teamereignisse'],[ps.reduce((a,p)=>a+p.bagels,0)/2,'Bagels','Teams'],[ps.reduce((a,p)=>a+p.counters,0)/2,'Kontermätchelis','Teamereignisse'],[num(Math.min(...rows.map(r=>Math.abs(r.b.totals[0]-r.b.totals[1])))),'Knappste Partie','Punkte Differenz']].forEach(([v,l,d],i)=>{let x=.7+i%3*4.1,y=1.7+Math.floor(i/3)*2.5;s.addShape(ppt.ShapeType.roundRect,{x,y,w:3.9,h:2.2,rectRadius:.15,fill:{color:green},line:{color:'53665A'}});text(s,v,x+.2,y+.2,3.5,.7,{fontSize:32,color:gold,bold:true});text(s,l,x+.2,y+1,3.5,.5,{bold:true});text(s,d,x+.2,y+1.6,3.5,.35,{color:muted,fontSize:13});});
@@ -1076,14 +1079,14 @@ function ranking(){const ranked=pairs.map((p,i)=>({n:p.join(' & '),...ts[i]})).s
  ranking();
  table('Let’s talk Money','Eigene geschuldete Beträge pro Partie · CHF',['Datum',...names],[...rows.map(r=>[r.e.date,...names.map(n=>num(stats([r],[n]).debt))]),['Total',...ps.map(p=>num(p.debt))]]);
  cumulative('Kumulierte geschuldete Beträge','debt');
- table('Disziplinen nach Money','Zurechenbare Mätcheli-Gebühren · übrige Gebühren auf Partieebene',['Disziplin','CHF'],cats.map(c=>[c,num(cat(rows,c,null,'match').reduce((a,b)=>a+b,0)*16)]));
+ table('Disziplinen nach Money','Zurechenbare Mätcheli-Gebühren · übrige Gebühren auf Partieebene',['Disziplin','CHF'],cats.map(c=>[c,num(cat(rows,c,null,'weightedMatch').reduce((a,b)=>a+b,0)*16)]));
  table('Direktvergleich nach Disziplin','Durchschnittliche Rohpunkte pro Spieler',['Disziplin',...names],cats.map(c=>[c,...names.map(n=>avg(cat(rows,c,n,'raw')))]));
  table('Disziplinen Übersicht','Rohpunkte im Vorjahresvergleich',['Disziplin',String(year),String(year-1)],cats.map(c=>[c,avg(cat(rows,c,null,'raw')),avg(cat(prev,c,null,'raw'))]));
- table('Mätcheli-Statistik','Gewichtete Mätchelis gemäss App',['Disziplin',...names],[...cats.map(c=>[c,...names.map(n=>cat(rows,c,n,'match').reduce((a,b)=>a+b,0))]),['Total',...ps.map(p=>p.matches)]]);
+ table('Mätcheli-Statistik','Effektive Mätchelis ohne Abrechnungsgewichtung',['Disziplin',...names],[...cats.map(c=>[c,...names.map(n=>cat(rows,c,n,'match').reduce((a,b)=>a+b,0))]),['Total',...ps.map(p=>p.matches)]]);
  cumulative('Kumulierte Mätchelis','matches');
  table(`${year} KPIs im Vergleich`,'Vier Spieler. Sechs Kennzahlen.',['Kennzahl',...names],[['Eichel Mätcheli','eichel'],['Mätcheli','matches'],['Bagels','bagels'],['Totalpunkte','points'],['Money (geschuldet)','debt'],['Wins','wins']].map(([l,k])=>[l,...ps.map(p=>num(p[k]))]));
  cumulative('Kumulierte Siege','wins');
- function records(rs){const sides=rs.flatMap(r=>r.teams.map((t,i)=>({n:t.join('/'),p:r.b.totals[i],d:r.b.totals[i]-r.b.totals[1-i],m:r.b.matches[i],cash:r.b.parts[1-i].total,cat:Math.max(0,...r.e.results.filter(q=>!q.notPlayed).map(q=>(i?-1:1)*(q.teamA-q.teamB)*q.multiplier))})));const ys=[...new Set(rs.map(r=>r.year))].flatMap(y=>names.map(n=>({n,...stats(rs.filter(r=>r.year===y),[n])})));return [[sides,'p'],[sides,'d'],[sides,'cat'],[sides,'m'],[ys.map(p=>({...p,rate:p.matches/p.games})).filter(p=>p.games),'rate'],[ys,'eichel'],[ys,'bagels'],[sides,'cash']].map(([a,k])=>{let v=a.slice().sort((a,b)=>b[k]-a[k])[0];return v?`${k==='rate'?Number(v[k]).toLocaleString('de-CH',{minimumFractionDigits:1,maximumFractionDigits:1}):num(v[k])} · ${v.n}`:'–';});}
+ function records(rs){const sides=rs.flatMap(r=>r.teams.map((t,i)=>({n:t.join('/'),p:r.b.totals[i],d:r.b.totals[i]-r.b.totals[1-i],m:actualMatches(r.e.results)[i],cash:r.b.parts[1-i].total,cat:Math.max(0,...r.e.results.filter(q=>!q.notPlayed).map(q=>(i?-1:1)*(q.teamA-q.teamB)*q.multiplier))})));const ys=[...new Set(rs.map(r=>r.year))].flatMap(y=>names.map(n=>({n,...stats(rs.filter(r=>r.year===y),[n])})));return [[sides,'p'],[sides,'d'],[sides,'cat'],[sides,'m'],[ys.map(p=>({...p,rate:p.matches/p.games})).filter(p=>p.games),'rate'],[ys,'eichel'],[ys,'bagels'],[sides,'cash']].map(([a,k])=>{let v=a.slice().sort((a,b)=>b[k]-a[k])[0];return v?`${k==='rate'?Number(v[k]).toLocaleString('de-CH',{minimumFractionDigits:1,maximumFractionDigits:1}):num(v[k])} · ${v.n}`:'–';});}
  const labels=['Max. Punkte in einer Partie','Grösste Differenz einer Partie','Grösste Differenz Direktvergleich','Mätchelis / Partie','Ø Mätchelis / Jahr','Eichel-Mätchelis / Jahr','Bagels / Jahr','Höchster Betrag für Gegner'];const ar=records(history),yr=records(rows);table('Wall of Fame','Allzeit bis zum gewählten Jassjahr',['Rekord','Allzeit',String(year)],labels.map((l,i)=>[l,ar[i],yr[i]]));
  const hs=names.map(n=>stats(history,[n]));table('Ewige Statistik',`Bis Jassjahr ${year} · Jahressiege separat gepflegt`,['Kennzahl',...names],[['Mätchelis','matches'],['Geld geschuldet','debt'],['Siege','wins'],['Punktetotal','points']].map(([l,k])=>[l,...hs.map(p=>num(p[k]))]).concat([['Jahressiege (aktueller Stand)',...names.map(annualWins)]]));
 
@@ -1110,7 +1113,7 @@ function renderStats(annual=null){
    record.categoryDiffs.push({type:r.type,diff:Math.abs(delta),winner:delta>0?0:delta<0?1:-1});
    if(r.type==='Eichel'){
     record.eichelPlayed=true;
-    sides.forEach((pair,i)=>pair.forEach(id=>record.eichelMatches[id]=matchInfo(r,i===0?'teamA':'teamB').total));
+    sides.forEach((pair,i)=>pair.forEach(id=>record.eichelMatches[id]=actualMatch(r,i===0?'teamA':'teamB')));
    }
   });
   record.bagels=sides.map((pair,i)=>bill.parts[i].total===0);
@@ -1118,7 +1121,7 @@ function renderStats(annual=null){
    const key=ids.slice().sort().join('|'),label=ids.map(pname).sort().join(' & '),entry=teams.get(key)||empty(label);
    const won=totals[i]>totals[1-i],draw=totals[i]===totals[1-i],points=totals[i],diff=points-totals[1-i];
    const side=i===0?'teamA':'teamB';
-   const matches=e.results.reduce((n,r)=>n+matchInfo(r,side).total,0);
+   const matches=e.results.reduce((n,r)=>n+actualMatch(r,side),0);
    const counters=e.results.reduce((n,r)=>n+matchInfo(r,side).counterEvents,0);
    const eichel=e.results.reduce((n,r)=>n+(r.type==='Eichel'?matchInfo(r,side).counterEvents:0),0);
    const add=(p,money)=>{p.evenings++;p.wins+=won?1:0;p.draws+=draw?1:0;p.points+=points;p.diff+=diff;p.matches+=matches;p.counters+=counters;p.counterPoints+=counters;p.eichelCounterPoints+=eichel;p.moneyOwed+=money;p.bagels+=bill.parts[i].total===0?1:0;p.currentStreak=won?p.currentStreak+1:0;p.longestStreak=Math.max(p.longestStreak,p.currentStreak);};
@@ -1290,7 +1293,7 @@ function getOverviewData(){
   const bill=settlement(e.results);if(!bill)continue;
   ids.forEach((pair,i)=>{
    const side=i===0?'teamA':'teamB';
-   const matches=e.results.reduce((n,r)=>n+matchInfo(r,side).total,0);
+   const matches=e.results.reduce((n,r)=>n+actualMatch(r,side),0);
    const counters=e.results.reduce((n,r)=>n+matchInfo(r,side).counterEvents,0);
    const owed=playerDebt(bill.parts[i].total);
    pair.forEach(id=>{const p=out.get(id);p.games++;p.wins+=bill.totals[i]>bill.totals[1-i]?1:0;p.matches+=matches;p.counters+=counters;p.owed+=owed;p.points+=bill.totals[i];});
